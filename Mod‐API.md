@@ -1,102 +1,132 @@
 ModAPI Documentation for Particle game
-====================================================
+===============================================================================
 
 Overview
 --------
-The ModAPI is a simple, global interface designed to allow mod developers to extend 
-the functionality of the particle game without modifying the core code. 
-It provides hooks for both updating the simulation state and drawing additional elements 
-onto the canvas. This design encourages modularity and ease-of-integration for custom 
-features, new particle interactions, visual effects, or other simulation enhancements.
+The ModAPI for Particle game is designed to allow mod developers to extend
+the simulation without modifying the core code. In addition to providing hooks for updating
+and drawing each frame, the extended ModAPI now supports:
 
-ModAPI Structure
-----------------
-The ModAPI is implemented as a global object (attached to the window) and includes two 
-arrays: one for update hooks and one for drawing hooks. These hooks are functions that 
-modders can register to be called during the simulation’s main loop.
+  • Adding custom menus and settings.
+  • Registering new particle types with associated update and drawing functions.
+  
+This modular design enables modders to create custom features, particles, and user interfaces
+that integrate seamlessly with the core simulation.
 
-Key Properties and Methods:
---------------------------------
-1. updateHooks (Array)
-   - An array that stores functions (hooks) to be called during the update phase of 
-     the simulation.
-   - Each registered hook will be passed the following parameters:
-       • grid: The flat Uint8Array representing the simulation grid.
-       • cols: The number of columns in the grid.
-       • rows: The number of rows in the grid.
-       • cellSize: The size of each simulation cell (in pixels).
-   - This allows mods to read or modify the grid data on every frame.
+Core Components
+---------------
+1. Global Hook Registration
+   ---------------------------
+   - **updateHooks (Array):**
+     A list of functions that are called during each simulation update cycle. Each update hook
+     receives the following parameters:
+       • grid      - The flat Uint8Array representing the simulation grid.
+       • cols      - The number of columns in the grid.
+       • rows      - The number of rows in the grid.
+       • cellSize  - The size (in pixels) of each cell.
+       
+   - **drawingHooks (Array):**
+     A list of functions that are called after the simulation grid is rendered. Each drawing hook
+     is passed:
+       • ctx       - The canvas 2D rendering context.
+       • grid      - The simulation grid (flat Uint8Array).
+       • cols      - The number of columns in the grid.
+       • rows      - The number of rows in the grid.
+       • cellSize  - The size of each cell in pixels.
 
-2. drawingHooks (Array)
-   - An array that stores functions to be called after the core simulation grid is drawn.
-   - Each drawing hook receives:
-       • ctx: The canvas 2D drawing context.
-       • grid: The simulation grid (flat Uint8Array).
-       • cols: The grid’s column count.
-       • rows: The grid’s row count.
-       • cellSize: The size of each cell.
-   - Mods can use these hooks to overlay additional visuals or debug information.
+   Use:
+     ModAPI.registerUpdateHook(function(grid, cols, rows, cellSize) { ... });
+     ModAPI.registerDrawingHook(function(ctx, grid, cols, rows, cellSize) { ... });
 
-3. registerUpdateHook(hook)
-   - A method to add a new update hook.
-   - Usage: ModAPI.registerUpdateHook(function(grid, cols, rows, cellSize) { ... });
-   - The hook function should be defined by the modder and will be invoked every 
-     simulation update cycle.
+2. Extended Particle Registration
+   --------------------------------
+   - **registerParticleType(name, color, updateFunction, drawingFunction):**
+     Allows modders to add a new particle type to the simulation. This method:
+       • Assigns a new numeric constant for the particle type.
+       • Appends the specified color to the internal particleColors array.
+       • Maps the provided name (string) to the new constant in the particleMapping.
+       • Stores the provided updateFunction and drawingFunction in separate dictionaries
+         (ModAPI.particleUpdates and ModAPI.particleDrawings) for use in the simulation loops.
+         
+     The updateFunction should have the signature:
+         function(row, col, grid, cols, rows, idx) { ... }
+     where `idx` is a helper function to compute the index in the flat grid given row and col.
+     
+     The drawingFunction should have the signature:
+         function(ctx, row, col, cellSize) { ... }
+         
+     Example Usage:
+       const newType = ModAPI.registerParticleType("glitter", "#ffff00", function(r, c, grid, cols, rows, idx) {
+         // Custom update logic for glitter particles.
+       }, function(ctx, r, c, cellSize) {
+         // Custom drawing logic for glitter particles.
+       });
+       
+     After registration, the new particle type is accessible via the dropdown (if modders add it)
+     and can be referenced in mods using the new numeric constant.
 
-4. registerDrawingHook(hook)
-   - A method to add a new drawing hook.
-   - Usage: ModAPI.registerDrawingHook(function(ctx, grid, cols, rows, cellSize) { ... });
-   - This hook is called each frame after the simulation grid has been rendered.
-
-5. getGrid(), getCols(), getRows(), getCellSize()
-   - Utility methods that return the current grid, the number of columns, rows, and 
-     the cell size respectively.
-   - These functions provide mods with easy access to the core simulation data.
-
-Usage Example
--------------
-Below is a simple example of how a mod might use the ModAPI:
-
------------------------------------------------------------
-/* Example Mod: Highlight Fire Particles */
-
-function highlightFire(ctx, grid, cols, rows, cellSize) {
-    // Loop over the grid and draw a small white square on each fire particle.
-    for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-            let i = r * cols + c;
-            if (grid[i] === 5) {  // Assuming PARTICLE_FIRE is defined as 5
-                ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
-                ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
-            }
-        }
-    }
-}
-
-// Register the drawing hook
-ModAPI.registerDrawingHook(highlightFire);
------------------------------------------------------------
-
-In this example, the mod registers a drawing hook that iterates over the simulation grid 
-and overlays a translucent white square on every cell where a fire particle exists.
+3. Menus and Settings Support
+   -----------------------------
+   - **addMenu(menuId, menuTitle, menuContentHTML):**
+     Creates a new overlay menu that modders can control. The new menu is appended to the
+     document and can be shown or hidden via its assigned ID. This function is intended for
+     modders who wish to add custom configuration panels or informational menus.
+     
+     Example:
+       ModAPI.addMenu("customMenu", "My Custom Menu", "<p>Settings for my mod...</p>");
+       
+   - **addSetting(settingName, defaultValue, onChange):**
+     Registers a new mod setting. The setting is stored in ModAPI.settings with its default
+     value. A helper setter function is also created (under the key settingName + "_set") that,
+     when called with a new value, updates the setting and calls an optional onChange callback.
+     
+     Example:
+       ModAPI.addSetting("glitterIntensity", 5, function(newVal) {
+         console.log("Glitter intensity updated to", newVal);
+       });
+       
+4. Utility Methods
+   ----------------
+   - **getGrid(), getCols(), getRows(), getCellSize():**
+     These functions provide modders with read-only access to the core simulation state, allowing
+     for inspection or analysis of the grid, its dimensions, and cell size.
 
 Mod Loader Integration
 ----------------------
-The simulation provides a “Load Mod” button in the main menu. When a user selects a mod 
-file (a JavaScript file), its contents are read and injected into the page as a script. 
-This mechanism allows mods to be loaded at runtime and immediately register hooks with the ModAPI.
+The simulation includes a “Load Mod” button in the main menu. When clicked, users can select a
+JavaScript file. The file’s contents are then injected into the document as a script, allowing mods
+to immediately register hooks or new particle types via the ModAPI.
+
+Usage Example: Highlighting Custom Particles
+---------------------------------------------
+Below is a sample mod snippet that highlights all particles of a custom type ("glitter") by drawing
+a white overlay on them. This mod would be loaded as a separate JavaScript file.
+
+-----------------------------------------------------------
+ModAPI.registerDrawingHook(function(ctx, grid, cols, rows, cellSize) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+         let i = r * cols + c;
+         // Assume the custom particle "glitter" was registered and its constant stored in glitterType.
+         if (grid[i] === glitterType) {
+            ctx.fillStyle = "rgba(255, 255, 255, 0.3)";
+            ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
+         }
+      }
+    }
+});
+-----------------------------------------------------------
 
 Conclusion
 ----------
-The ModAPI is designed to be minimal yet flexible. It allows mod developers to:
-  - Inject custom update logic into the simulation.
-  - Add extra drawing routines on top of the base simulation rendering.
-  - Access core simulation data (grid, dimensions, cell size) via helper functions.
+The extended ModAPI offers modders a powerful and flexible interface to:
+  - Insert custom update and drawing behavior into the simulation loop.
+  - Register entirely new particle types with their own logic.
+  - Add custom menus and settings to enhance user interactivity.
   
-By using the provided API, modders can create a variety of enhancements without needing to 
-alter the core simulation code, making for a more robust and community-driven simulation 
-platform.
+By leveraging these methods, mod developers can create a diverse range of enhancements,
+transforming the simulation into a robust, community-driven platform. For further questions
+or ideas, please refer to the source code comments or reach out to the simulation developers.
 
-For further questions or suggestions regarding the ModAPI, please refer to the source code 
-comments or contact the simulation developers.
+Happy Modding!
 -----------------------------------------------------------
