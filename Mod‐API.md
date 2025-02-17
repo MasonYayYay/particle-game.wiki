@@ -1,10 +1,10 @@
-ModAPI Documentation for Optimized Sand Simulation
+ModAPI Documentation for Particle game
 ====================================================
 
 Overview
 --------
 The ModAPI is a simple, global interface designed to allow mod developers to extend 
-the functionality of the Optimized Sand Simulation without modifying the core code. 
+the functionality of the particle game without modifying the core code. 
 It provides hooks for both updating the simulation state and drawing additional elements 
 onto the canvas. This design encourages modularity and ease-of-integration for custom 
 features, new particle interactions, visual effects, or other simulation enhancements.
